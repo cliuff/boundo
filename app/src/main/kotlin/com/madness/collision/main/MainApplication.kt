@@ -19,6 +19,7 @@ package com.madness.collision.main
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Intent
+import android.util.Log
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.tooling.ComposeStackTraceMode
 import coil3.SingletonImageLoader
@@ -76,7 +77,11 @@ class MainApplication : Application(), Thread.UncaughtExceptionHandler, Singleto
 
     override fun onCreate() {
         super.onCreate()
-        if (getProcess() == "$packageName:tag_req") return
+        val process = getProcess()
+        if (process.orEmpty().endsWith("tag_req")) {
+            Log.d("MainApplication", "Skip init for process $process")
+            return
+        }
         // Setup handler for uncaught exceptions
         Thread.setDefaultUncaughtExceptionHandler (this)
         // enable diagnostic stack trace for Compose exception debugging

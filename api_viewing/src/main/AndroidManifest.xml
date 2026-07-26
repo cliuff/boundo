@@ -57,7 +57,7 @@
         <!-- Service to run in a separate process to isolate native exceptions. -->
         <service
             android:name=".tag.app.TagRequisiteService"
-            android:process=":tag_req"
+            android:process="${processName}.tag_req"
             android:exported="false" />
     </application>
 </manifest>

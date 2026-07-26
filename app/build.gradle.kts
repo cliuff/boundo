@@ -103,6 +103,7 @@ android {
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".mortal"
+            manifestPlaceholders["processName"] = "boundo.mta.x400"
             isDebuggable = true
             isJniDebuggable = false
             if (configSigning) {
@@ -114,6 +115,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         getByName("release") {
+            manifestPlaceholders["processName"] = "boundo.mta"
             isDebuggable = false
             isJniDebuggable = false
             if (configSigning) {

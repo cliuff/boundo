@@ -96,6 +96,7 @@
     <!-- largeHeap: using a large heap for APK analysis (DEX processing), careful not to abuse it. -->
     <application
         android:name=".main.MainApplication"
+        android:process="${processName}"
         android:taskAffinity=".main"
         android:largeHeap="true"
         android:allowBackup="true"

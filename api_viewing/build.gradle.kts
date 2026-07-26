@@ -27,11 +27,13 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            manifestPlaceholders["processName"] = "boundo.mta.x400"
             isJniDebuggable = false
             renderscriptOptimLevel = 3
             proguardFile("proguard-rules.pro")
         }
         getByName("release") {
+            manifestPlaceholders["processName"] = "boundo.mta"
             isJniDebuggable = false
             renderscriptOptimLevel = 3
             proguardFile("proguard-rules.pro")
