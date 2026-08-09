@@ -19,6 +19,8 @@ package com.madness.collision.main
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Intent
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.tooling.ComposeStackTraceMode
 import coil3.SingletonImageLoader
 import com.madness.collision.BuildConfig
 import com.madness.collision.unit.api_viewing.AccessAV
@@ -77,6 +79,8 @@ class MainApplication : Application(), Thread.UncaughtExceptionHandler, Singleto
         if (getProcess() == "$packageName:tag_req") return
         // Setup handler for uncaught exceptions
         Thread.setDefaultUncaughtExceptionHandler (this)
+        // enable diagnostic stack trace for Compose exception debugging
+        Composer.setDiagnosticStackTraceMode(ComposeStackTraceMode.Auto)
         registerActivityLifecycleCallbacks(MainLifecycleCallbacks())
         AccessAV.initUnit(this)
     }
