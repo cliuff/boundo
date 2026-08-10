@@ -80,7 +80,7 @@ fun CollAppListPage(
     LaunchedEffect(Unit) { viewModel.init(context, modCollId, modGroupId) }
     val eventHandler = rememberGroupInfoEventHandler(viewModel)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val (groupName, selPkgs, installedApps, installedAppsGrouping, isLoading) = uiState
+    val (groupName, selPkgs, filterPkgs, installedApps, installedAppsGrouping, isLoading) = uiState
     val collPkgs = remember(coll) { coll?.groups?.flatMap { it.apps.map(OrgApp::pkg) }?.toSet() }
     GroupScaffold(
         title = coll?.name ?: groupName,

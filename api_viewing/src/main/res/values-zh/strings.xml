@@ -177,6 +177,7 @@
     <string name="av_info_tag_group_tech">技术栈</string>
     <string name="av_info_tag_group_msg">消息推送</string>
     <string name="org_title">应用库</string>
+    <string name="org_common_search_hint">搜索应用</string>
     <string name="org_common_sec_default">已安装应用 (%s)</string>
     <string name="org_common_sec_launcher">已安装启动器应用 (%s)</string>
     <string name="org_common_sec_usr_service">用户服务和组件 (%s)</string>

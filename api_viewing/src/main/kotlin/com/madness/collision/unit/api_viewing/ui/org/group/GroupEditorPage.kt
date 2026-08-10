@@ -18,6 +18,7 @@ package com.madness.collision.unit.api_viewing.ui.org.group
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,9 +36,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.outlined.Android
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +69,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,16 +99,23 @@ import com.madness.collision.unit.api_viewing.ui.org.coll.DetailedCollAppItemSty
 import com.madness.collision.unit.api_viewing.ui.org.coll.LocalCollAppItemStyle
 import com.madness.collision.unit.api_viewing.ui.org.coll.collAppGroupHeading
 import com.madness.collision.unit.api_viewing.ui.org.coll.getGroup
+import com.madness.collision.unit.api_viewing.ui.org.comp.OrgSearchBar
 import com.madness.collision.util.dev.PreviewCombinedColorLayout
 import com.madness.collision.util.ui.AppIconPackageInfo
 import io.cliuff.boundo.org.model.CollInfo
 import io.cliuff.boundo.org.model.OrgGroup
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 @Stable
 interface GroupEditorEventHandler {
     fun getAppLabel(pkgName: String): String
     fun getAppPartition(pkgName: String): String?
     fun getAppGroups(pkgName: String): List<String>
+    fun setQueryFilter(query: String)
     fun selectColl(coll: CollInfo)
     fun setCollName(name: String)
     fun setGroupName(name: String)
@@ -119,7 +133,7 @@ fun GroupEditorPage(
     LaunchedEffect(Unit) { viewModel.init(context, modCollId, modGroupId) }
     val eventHandler = rememberGroupEditorEventHandler(viewModel)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val (groupName, selPkgs, installedApps, installedAppsGrouping, isLoading, isSubmitOk, collName, selColl, collList, modPkgs) = uiState
+    val (groupName, selPkgs, filterPkgs, installedApps, installedAppsGrouping, isLoading, isSubmitOk, collName, selColl, collList, modPkgs) = uiState
 
     val navController = LocalPageNavController.current
     LaunchedEffect(isSubmitOk) { if (isSubmitOk) navController.navigateBack() }
@@ -142,6 +156,7 @@ fun GroupEditorPage(
             groupName = groupName,
             eventHandler = eventHandler,
             collList = collList,
+            filterPkgs = filterPkgs,
             selectedPkgs = selPkgs,
             modifyingPkgs = modPkgs,
             installedApps = installedApps,
@@ -161,6 +176,8 @@ private fun rememberGroupEditorEventHandler(viewModel: GroupEditorViewModel) =
                 viewModel.getPkgPartition(pkgName)
             override fun getAppGroups(pkgName: String) =
                 viewModel.getPkgGroups(pkgName).map(OrgGroup::name)
+            override fun setQueryFilter(query: String) =
+                viewModel.setQueryFilter(query)
             override fun selectColl(coll: CollInfo) =
                 viewModel.selectColl(coll)
             override fun setCollName(name: String) =
@@ -208,6 +225,7 @@ private fun GroupScaffold(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupContent(
     collName: String,
@@ -216,18 +234,32 @@ private fun GroupContent(
     modifier: Modifier = Modifier,
     modCollName: Boolean = true,
     collList: List<CollInfo> = emptyList(),
+    filterPkgs: Set<String>? = null,
     selectedPkgs: Set<String> = emptySet(),
     modifyingPkgs: Set<String> = emptySet(),
     installedApps: List<PackageInfo> = emptyList(),
     installedAppsGrouping: List<Int> = emptyList(),
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    // override app list sections to show filter results
+    val (installedApps, installedAppsGrouping) = remember(filterPkgs, installedApps) {
+        if (installedApps.isNotEmpty() && filterPkgs != null) {
+            val filter = when {
+                filterPkgs.isEmpty() -> emptyList()
+                else -> installedApps.filter { it.packageName in filterPkgs }
+            }
+            filter to listOf(0, 0, 0, 0, 0, filter.size)
+        } else {
+            installedApps to installedAppsGrouping
+        }
+    }
+
     val detailed = remember(installedAppsGrouping) {
         List(installedAppsGrouping.size + 2) { false }.toMutableStateList()
     }
-    val (selectedApps, selUnInstPkgs, selNewApps) = remember(selectedPkgs, modifyingPkgs, installedApps) {
+    val (selectedApps, selUnInstPkgs, selNewApps) = remember(filterPkgs, selectedPkgs, modifyingPkgs, installedApps) {
         // show nothing when installed apps are not obtained yet
-        if (installedApps.isEmpty())
+        if (installedApps.isEmpty() || filterPkgs != null)
             return@remember Triple(emptyList<PackageInfo>(), emptyList(), emptyList())
         when (modifyingPkgs.size) {
             0 -> Triple(emptyList(), emptyList(), emptyList())
@@ -253,7 +285,41 @@ private fun GroupContent(
     val context = LocalContext.current
     val defAppIcon = remember { context.packageManager.defaultActivityIcon }
 
-    LazyColumn(modifier = modifier, contentPadding = contentPadding) {
+    val listState = rememberLazyListState()
+    val searchBarState = rememberSearchBarState()
+    val searchTextFieldState = rememberTextFieldState()
+    val coroutineScope = rememberCoroutineScope()
+
+    // clear the query when navigating back (lifecycle tied to the page)
+    BackHandler(enabled = searchTextFieldState.text.isNotEmpty()) {
+        coroutineScope.launch {
+            // scroll to top (in case scrolled away from search bar)
+            val searchBarIndex = if (modCollName) 2 else 1
+            if (listState.firstVisibleItemIndex > searchBarIndex) {
+                listState.scrollToItem(searchBarIndex)
+            }
+            // collapse search bar (clears focus and collapses keyboard)
+            searchBarState.animateToCollapsed()
+            // clear the query (resets the app list)
+            searchTextFieldState.edit { replace(0, length, "") }
+        }
+    }
+
+    // handle query text changes with debounce (lifecycle tied to the page).
+    // expanded/focused: input changes; collapsed: clear input
+    LaunchedEffect(searchTextFieldState, eventHandler) {
+        snapshotFlow { searchTextFieldState.text }
+            .distinctUntilChanged()
+            .drop(1)  // ignore default value
+            .debounce { if (it.isEmpty()) 0 else 250 }
+            .collectLatest { eventHandler.setQueryFilter(it.toString()) }
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        state = listState,
+        contentPadding = contentPadding,
+    ) {
         if (modCollName) {
             item(key = "@group.coll", contentType = "Coll") {
                 GroupColl(
@@ -271,6 +337,20 @@ private fun GroupContent(
                 name = groupName,
                 onNameChange = eventHandler::setGroupName,
             )
+        }
+
+        // show search bar after app list is available, or while searching
+        if (installedApps.isNotEmpty() || searchTextFieldState.text.isNotEmpty()) {
+            item(key = "@group.search", contentType = "Search") {
+                OrgSearchBar(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 20.dp, bottom = 8.dp),
+                    state = searchBarState,
+                    textFieldState = searchTextFieldState,
+                )
+            }
         }
 
         if (selUnInstPkgs.isNotEmpty()) {
@@ -594,6 +674,7 @@ internal fun PseudoGroupEditorEventHandler() =
         override fun getAppLabel(pkgName: String) = ""
         override fun getAppPartition(pkgName: String) = null
         override fun getAppGroups(pkgName: String) = emptyList<String>()
+        override fun setQueryFilter(query: String) {}
         override fun selectColl(coll: CollInfo) {}
         override fun setCollName(name: String) {}
         override fun setGroupName(name: String) {}

@@ -56,6 +56,7 @@ class GroupSavedState(savedState: SavedStateHandle) {
     var selCollId: Int? by stateDelegate
     var collName: String? by stateDelegate
     var groupName: String? by stateDelegate
+    var query: String? by stateDelegate
     var selPkgs: Set<String>? = selPkgList?.toSet()
 
     init {
@@ -69,6 +70,7 @@ class GroupSavedState(savedState: SavedStateHandle) {
 data class GroupUiState(
     val groupName: String,
     val selPkgs: Set<String>,
+    val filterPkgs: Set<String>?,
     val installedApps: List<PackageInfo>,
     /** A list of the end (exclusive) indices of grouping. Index <= 0 indicates an empty group. */
     val installedAppsGrouping: List<Int>,
@@ -124,6 +126,7 @@ class GroupEditorViewModel(savedState: SavedStateHandle) : ViewModel() {
         val state = GroupUiState(
             groupName = savedObj.groupName ?: "",
             selPkgs = savedObj.selPkgs ?: emptySet(),
+            filterPkgs = emptySet(),
             installedApps = emptyList(),
             installedAppsGrouping = emptyList(),
             isLoading = false,
@@ -164,6 +167,7 @@ class GroupEditorViewModel(savedState: SavedStateHandle) : ViewModel() {
                     pkgPartitionMap = PartitionInfo.getPkgPartitions(pkgList)
                     mutUiState.update {
                         it.copy(
+                            filterPkgs = getFilteredPkgs(pkgList, savedObj.query ?: ""),
                             installedApps = pkgList,
                             installedAppsGrouping = grouping,
                             isLoading = false,
@@ -219,6 +223,27 @@ class GroupEditorViewModel(savedState: SavedStateHandle) : ViewModel() {
 
     fun getPkgGroups(pkg: String): List<OrgGroup> {
         return pkgGroupsMap[pkg].orEmpty()
+    }
+
+    private fun getFilteredPkgs(base: List<PackageInfo>, query: String): Set<String>? {
+        if (base.isEmpty() || query.isBlank()) return null
+        val q = query.trim().takeUnless { it.isBlank() } ?: return null
+
+        return base.mapNotNullTo(HashSet()) { pkgInfo ->
+            pkgInfo.packageName.takeIf { pkgName ->
+                pkgName.contains(q, ignoreCase = true)
+                        || getPkgLabel(pkgName).contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    fun setQueryFilter(query: String) {
+        val baseList = uiState.value.installedApps
+        viewModelScope.launch(Dispatchers.Default) {
+            val filtered = getFilteredPkgs(baseList, query)
+            savedObj.query = query
+            mutUiState.update { it.copy(filterPkgs = filtered) }
+        }
     }
 
     fun selectColl(coll: CollInfo) {

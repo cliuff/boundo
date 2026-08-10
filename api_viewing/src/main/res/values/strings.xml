@@ -187,6 +187,7 @@
     <string name="av_info_tag_group_tech">Technology</string>
     <string name="av_info_tag_group_msg">Messaging</string>
     <string name="org_title">App Library</string>
+    <string name="org_common_search_hint">Search apps</string>
     <string name="org_common_sec_default">Installed apps (%s)</string>
     <string name="org_common_sec_launcher">Installed launcher apps (%s)</string>
     <string name="org_common_sec_usr_service">User services &amp; components (%s)</string>
