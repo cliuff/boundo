@@ -19,6 +19,8 @@ package com.madness.collision.unit.api_viewing.ui.org.coll
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.icu.text.BreakIterator
+import android.icu.text.Collator
 import android.os.Build
 import android.os.Environment
 import androidx.annotation.RequiresApi
@@ -34,13 +36,16 @@ import com.madness.collision.unit.api_viewing.ui.org.OrgPkgInfoProvider
 import com.madness.collision.unit.api_viewing.ui.org.OrgPkgLabelProvider
 import com.madness.collision.unit.api_viewing.util.PrefUtil
 import com.madness.collision.util.P
+import com.madness.collision.util.config.LocaleUtils
 import com.madness.collision.util.os.OsUtils
+import io.cliuff.boundo.i18n.graphemes
 import io.cliuff.boundo.org.data.io.OrgCollExport
 import io.cliuff.boundo.org.data.repo.CompCollRepository
 import io.cliuff.boundo.org.data.repo.OrgCollRepo
 import io.cliuff.boundo.org.data.usecase.CollUseCase
 import io.cliuff.boundo.org.model.CompColl
 import io.cliuff.boundo.org.model.OrgApp
+import io.cliuff.boundo.org.model.OrgGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,7 +154,15 @@ class OrgCollViewModel(savedState: SavedStateHandle) : ViewModel() {
                     .run { mapTo(HashSet(size), PackageInfo::packageName) }
                 val intersectPkgs = collPkgs.apply { retainAll(installedPkgs) }
                 val summary = intersectPkgs.size to installedPkgs.size
-                mutUiState.update { it.copy(isLoading = false, coll = co, installedPkgsSummary = summary) }
+                val coRe = co?.run {
+                    if (OsUtils.satisfy(OsUtils.N)) {
+                        val sortedGroups = sortIgnoreEmojiOrNull(groups)
+                        if (sortedGroups != null) copy(groups = sortedGroups) else this
+                    } else {
+                        this
+                    }
+                }
+                mutUiState.update { it.copy(isLoading = false, coll = coRe, installedPkgsSummary = summary) }
             }
             .flowOn(Dispatchers.IO)
             .launchIn(viewModelScope)
@@ -226,3 +239,28 @@ private fun getEmoji(appCategory: Int): String =
         ApplicationInfo.CATEGORY_UNDEFINED -> "💭"
         else -> "💭"
     }
+
+private fun catEmojis() =
+    setOf("🎮", "🎧", "🍿", "🖼️", "🫂", "📰", "🧭", "🚀", "♿", "💭")
+
+@RequiresApi(Build.VERSION_CODES.N)
+private fun sortIgnoreEmojiOrNull(groups: List<OrgGroup>): List<OrgGroup>? {
+    if (groups.size <= 1) return null
+    val emojis = catEmojis()
+    val iterator = BreakIterator.getCharacterInstance(LocaleUtils.getRuntimeFirst())
+    val emoGraphemes = groups.mapNotNull { g ->
+        val emo = g.name.graphemes(iterator)
+            .takeWhile(emojis::contains).firstOrNull()
+        if (emo != null) (g.id to emo) else null
+    }.toMap()
+    // only sort when specified percentage of emojis recognized
+    return if (emoGraphemes.size >= 0.75 * groups.size) {
+        val comparator = compareBy(Collator.getInstance(LocaleUtils.getRuntimeFirst())) { g: OrgGroup ->
+            val emo = emoGraphemes[g.id]
+            emo?.let(g.name::substringAfter)?.trimStart() ?: g.name
+        }
+        groups.sortedWith(comparator)
+    } else {
+        null
+    }
+}
