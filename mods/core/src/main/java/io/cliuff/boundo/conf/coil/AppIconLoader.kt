@@ -117,7 +117,8 @@ class AppIconLoader(
         }
 
         fun getIconKey(packageInfo: PackageInfo, context: Context): String {
-            return getIconKey(packageInfo.applicationInfo, packageInfo.verCode, context)
+            val key = getIconKey(packageInfo.applicationInfo, packageInfo.verCode, context)
+            return if (packageInfo is AppIconPackageInfo) "$key:${packageInfo.lastUpdateTime}" else key
         }
     }
 }
@@ -169,6 +170,7 @@ class AppIconPackageInfo(
     private val app: android.content.pm.ApplicationInfo): CompactPackageInfo {
     override val handleable: Boolean = true
     override val verCode: Long = PackageInfoCompat.getLongVersionCode(pack)
+    val lastUpdateTime: Long = pack.lastUpdateTime
     override val uid: Int = app.uid
     override val packageName: String = app.packageName
     override fun loadUnbadgedIcon(pm: PackageManager): Drawable = app.loadUnbadgedIcon(pm)

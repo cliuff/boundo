@@ -41,6 +41,8 @@ import com.madness.collision.unit.api_viewing.ui.upd.LocalAppItemStyle
 import com.madness.collision.unit.api_viewing.ui.upd.item.GuiArt.Identity
 import io.cliuff.boundo.conf.coil.AppIconPackageInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 @Immutable
@@ -115,23 +117,33 @@ internal fun AppItem(
 
 // App icon cache for lazy layouts to avoid repeated loading.
 private val LazyAppIcons = LruCache<String, AppIconPackageInfo>(8)
-private operator fun <K : Any, V : Any> LruCache<K, V>.set(key: K, value: V) = put(key, value)
+private val appIconRefreshMutex = Mutex()
 
 @Composable
 internal fun rememberAppIcon(packageName: String): AppIconPackageInfo? {
     val context = LocalContext.current
-    val icPkgInfo: AppIconPackageInfo? by produceState(null, packageName) {
-        LazyAppIcons[packageName]?.let { cache ->
-            value = cache
-            return@produceState
-        }
-        withContext(Dispatchers.IO) {
-            try {
-                val pkg = PackageCompat.getInstalledPackage(context.packageManager, packageName)
-                value = pkg?.applicationInfo?.let { AppIconPackageInfo(pkg, it) }
-                    ?.also { icon -> LazyAppIcons[packageName] = icon }
+    val initialIcon = remember { LazyAppIcons[packageName] }
+    val icPkgInfo by produceState(initialIcon, packageName) {
+        // Keep concurrent lookups from publishing an older package snapshot over a newer one.
+        appIconRefreshMutex.withLock {
+            val freshIcon = try {
+                withContext(Dispatchers.IO) {
+                    val pkg = PackageCompat.getInstalledPackage(context.packageManager, packageName)
+                    pkg?.applicationInfo?.let { AppIconPackageInfo(pkg, it) }
+                }
             } catch (_: PackageManager.NameNotFoundException) {
                 Log.w("rememberAppIcon", "Package not found: $packageName")
+                null
+            }
+            val cachedIcon = LazyAppIcons[packageName]
+            value = when {
+                freshIcon == null -> {
+                    LazyAppIcons.remove(packageName)
+                    null
+                }
+                cachedIcon != null && cachedIcon.lastUpdateTime == freshIcon.lastUpdateTime &&
+                    cachedIcon.verCode == freshIcon.verCode && cachedIcon.uid == freshIcon.uid -> cachedIcon
+                else -> freshIcon.also { LazyAppIcons.put(packageName, it) }
             }
         }
     }
