@@ -221,6 +221,9 @@
     <string name="org_group_info_sec_sel">Group apps (%d)</string>
     <string name="org_group_info_act_open">Open</string>
     <string name="org_group_info_act_install">Install…</string>
+    <string name="org_group_info_sort_name">App name</string>
+    <string name="org_group_info_sort_modified">Recently modified</string>
+    <string name="org_group_info_option_edit">Edit group</string>
     <string name="org_group_info_option_del">Delete group</string>
     <string name="org_group_info_del_title">Delete Group</string>
     <string name="home_nav_item_updates">Home</string>

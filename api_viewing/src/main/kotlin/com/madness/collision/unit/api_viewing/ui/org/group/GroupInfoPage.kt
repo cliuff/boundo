@@ -35,11 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -108,6 +104,9 @@ fun GroupInfoPage(
 
     GroupScaffold(
         title = groupName,
+        sortOrder = uiState.sortOrder,
+        canSort = !isLoading && installedApps.size > 1,
+        onSelectSortOrder = viewModel::setSortOrder,
         onActionEdit = {
             val route = OrgRouteId.GroupEditor(modCollId, modGroupId)
             navController.navigateTo(route.asRoute())
@@ -149,6 +148,9 @@ private fun rememberGroupInfoEventHandler(viewModel: GroupInfoViewModel, context
 @Composable
 private fun GroupScaffold(
     title: String,
+    sortOrder: GroupAppOrder,
+    canSort: Boolean,
+    onSelectSortOrder: (GroupAppOrder) -> Unit,
     onActionEdit: () -> Unit,
     onActionDelete: () -> Unit,
     content: @Composable (PaddingValues) -> Unit,
@@ -170,14 +172,14 @@ private fun GroupScaffold(
                     )
                 },
                 actions = {
-                    IconButton(onClick = onActionEdit) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = null,
-                            tint = appBarIconColor,
-                        )
-                    }
+                    GroupInfoSortIconButton(
+                        sortOrder = sortOrder,
+                        enabled = canSort,
+                        onSelectSortOrder = onSelectSortOrder,
+                        iconColor = appBarIconColor,
+                    )
                     GroupInfoOverflowIconButton(
+                        onActionEdit = onActionEdit,
                         onActionDelete = onActionDelete,
                         iconColor = appBarIconColor,
                     )

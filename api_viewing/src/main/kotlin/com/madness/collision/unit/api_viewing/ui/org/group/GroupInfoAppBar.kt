@@ -16,15 +16,22 @@
 
 package com.madness.collision.unit.api_viewing.ui.org.group
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,13 +40,67 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.madness.collision.unit.api_viewing.R
 import com.madness.collision.unit.api_viewing.ui.org.coll.DeleteConfirmationDialog
 import com.madness.collision.unit.api_viewing.ui.org.coll.DropdownMenuDeleteItem
+import io.cliuff.boundo.meta.src.Review
+import io.cliuff.boundo.meta.src.ReviewLevel
+import com.madness.collision.R as MainR
+
+@Review(ReviewLevel.Basic)
+@Composable
+internal fun GroupInfoSortIconButton(
+    sortOrder: GroupAppOrder,
+    enabled: Boolean,
+    onSelectSortOrder: (GroupAppOrder) -> Unit,
+    iconColor: Color,
+) {
+    var showOptions by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { showOptions = true },
+            enabled = enabled,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = iconColor),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                contentDescription = stringResource(MainR.string.text_sort),
+            )
+        }
+        DropdownMenu(
+            modifier = Modifier.widthIn(min = 160.dp, max = 260.dp),
+            expanded = showOptions && enabled,
+            onDismissRequest = { showOptions = false },
+            shape = RoundedCornerShape(10.dp),
+        ) {
+            for (order in GroupAppOrder.entries) {
+                val isSelected = order == sortOrder
+                val label = when (order) {
+                    GroupAppOrder.AppName -> R.string.org_group_info_sort_name
+                    GroupAppOrder.UpdateTime -> R.string.org_group_info_sort_modified
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        showOptions = false
+                        onSelectSortOrder(order)
+                    },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    trailingIcon = {
+                        if (isSelected) Icon(Icons.Outlined.Check, contentDescription = null)
+                    },
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun GroupInfoOverflowIconButton(
+    onActionEdit: () -> Unit,
     onActionDelete: () -> Unit,
     iconColor: Color,
 ) {
@@ -60,18 +121,23 @@ fun GroupInfoOverflowIconButton(
         Icon(
             modifier = Modifier.size(22.dp),
             imageVector = Icons.Outlined.MoreVert,
-            contentDescription = null,
+            contentDescription = stringResource(androidx.appcompat.R.string.abc_action_menu_overflow_description),
         )
     }
 
     DropdownMenu(
-        modifier = Modifier.widthIn(max = 260.dp),
+        modifier = Modifier.widthIn(min = 160.dp, max = 260.dp),
         expanded = showOptions,
         onDismissRequest = { showOptions = false },
         shape = RoundedCornerShape(10.dp),
     ) {
+        DropdownMenuEditItem(
+            onClick = {
+                showOptions = false
+                onActionEdit()
+            },
+        )
         DropdownMenuDeleteItem(
-            modifier = Modifier.widthIn(min = 160.dp),
             text = stringResource(R.string.org_group_info_option_del),
             onClick = {
                 showDelDialog = true
@@ -79,4 +145,25 @@ fun GroupInfoOverflowIconButton(
             },
         )
     }
+}
+
+@Review(ReviewLevel.Basic)
+@Composable
+private fun DropdownMenuEditItem(onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                modifier = Modifier.padding(end = 10.dp),
+                text = stringResource(R.string.org_group_info_option_edit),
+            )
+        },
+        onClick = onClick,
+        leadingIcon = {
+            Icon(
+                modifier = Modifier.size(22.dp),
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = null,
+            )
+        },
+    )
 }

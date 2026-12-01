@@ -19,9 +19,11 @@ package com.madness.collision.unit.api_viewing.ui.org.group
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.text.format.DateUtils
+import androidx.core.os.bundleOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.madness.collision.chief.app.SavedStateDelegate
 import com.madness.collision.unit.api_viewing.apps.AppPkgLabelProvider
 import com.madness.collision.unit.api_viewing.apps.PackageLabelProvider
 import com.madness.collision.unit.api_viewing.apps.PkgLabelProviderImpl
@@ -29,6 +31,8 @@ import com.madness.collision.unit.api_viewing.env.AppInfoOwner
 import com.madness.collision.unit.api_viewing.env.EnvPackages
 import com.madness.collision.unit.api_viewing.ui.org.OrgPkgInfoProvider
 import com.madness.collision.unit.api_viewing.ui.org.OrgPkgLabelProvider
+import io.cliuff.boundo.meta.src.Review
+import io.cliuff.boundo.meta.src.ReviewLevel
 import io.cliuff.boundo.org.data.repo.GroupRepository
 import io.cliuff.boundo.org.data.repo.OrgCollRepo
 import io.cliuff.boundo.org.model.OrgApp
@@ -41,6 +45,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class GroupAppOrder { AppName, UpdateTime }
+
+@Review(ReviewLevel.Basic)
+private class GroupInfoSavedState(savedState: SavedStateHandle) {
+    private val stateDelegate = SavedStateDelegate(savedState)
+    private var sortOrder: String? by stateDelegate
+    var appOrder: GroupAppOrder = sortOrder.let { name ->
+        GroupAppOrder.entries.firstOrNull { it.name == name } ?: GroupAppOrder.AppName
+    }
+
+    init {
+        savedState.setSavedStateProvider("GroupInfoSavedStateProvider") {
+            sortOrder = appOrder.name
+            bundleOf()
+        }
+    }
+}
+
 data class GroupInfoUiState(
     val groupName: String,
     val selPkgs: Set<String>,
@@ -48,6 +70,7 @@ data class GroupInfoUiState(
     val isLoading: Boolean,
     val isSubmitOk: Boolean,
     val appOwnerApps: List<PackageInfo>,
+    val sortOrder: GroupAppOrder = GroupAppOrder.AppName,
 )
 
 class GroupInfoViewModel(savedState: SavedStateHandle) : ViewModel() {
@@ -63,6 +86,7 @@ class GroupInfoViewModel(savedState: SavedStateHandle) : ViewModel() {
     private var modGroupId: Int = -1
     private var modGroup: OrgGroup? = null
 
+    private val savedObj = GroupInfoSavedState(savedState)
     private var initJob: Job? = null
 
     init {
@@ -73,6 +97,7 @@ class GroupInfoViewModel(savedState: SavedStateHandle) : ViewModel() {
             isLoading = false,
             isSubmitOk = false,
             appOwnerApps = emptyList(),
+            sortOrder = savedObj.appOrder,
         )
         mutUiState = MutableStateFlow(state)
         uiState = mutUiState.asStateFlow()
@@ -109,14 +134,14 @@ class GroupInfoViewModel(savedState: SavedStateHandle) : ViewModel() {
                 labelProvider = appLabelProvider.also { lastLabelProvider = it }
                 timeProvider = createTimes
                 val pkgs = pkgInfoProvider.getAll()
-                val sortedPkgs = pkgs.filter { it.packageName in modSelPkgs }
-                    .sortedWith(compareBy(labelProvider.pkgComparator, PackageInfo::packageName))
+                val installedPkgs = pkgs.filter { it.packageName in modSelPkgs }
 
                 mutUiState.update {
                     it.copy(
                         groupName = modGroup.name,
                         selPkgs = modSelPkgs,
-                        installedApps = sortedPkgs,
+                        installedApps = installedPkgs.sortedWith(
+                            compareBy(it.sortOrder, modGroup.apps)),
                         isLoading = false,
                     )
                 }
@@ -128,6 +153,33 @@ class GroupInfoViewModel(savedState: SavedStateHandle) : ViewModel() {
                 appLabelProvider.retrieveLabels(ownerPkgs, context.packageManager)
                 mutUiState.update { it.copy(appOwnerApps = ownerPkgs) }
                 }
+            }
+        }
+    }
+
+    @Review(ReviewLevel.Basic)
+    fun setSortOrder(sortOrder: GroupAppOrder) {
+        if (uiState.value.sortOrder == sortOrder) return
+        mutUiState.update {
+            it.copy(
+                sortOrder = sortOrder,
+                installedApps = it.installedApps.sortedWith(
+                    compareBy(sortOrder, modGroup?.apps.orEmpty())),
+            )
+        }
+        savedObj.appOrder = sortOrder
+    }
+
+    @Review(ReviewLevel.Basic)
+    private fun compareBy(sortOrder: GroupAppOrder, groupApps: List<OrgApp>): Comparator<PackageInfo> {
+        val byName = compareBy(labelProvider.pkgComparator, PackageInfo::packageName)
+        return when (sortOrder) {
+            GroupAppOrder.AppName -> byName
+            GroupAppOrder.UpdateTime -> {
+                val appsByPkg = groupApps.associateBy(OrgApp::pkg)
+                compareByDescending<PackageInfo> { appsByPkg[it.packageName]?.modifyTime }
+                    .thenByDescending { appsByPkg[it.packageName]?.createTime }
+                    .then(byName)
             }
         }
     }
